@@ -5,7 +5,7 @@ For a macro, an enum constant or a `CONFIG_` symbol, it shows the
 definition that the current configuration selects, its value and its
 expansion layer by layer.
 
-- Read `README.md` first. "How it works" explains each stage and ends
+- In `README.md`, "How it works" explains each stage and ends
   with a "Source layout" table that maps the modules under `src/` to the
   stages. "Tests" describes every test.
 - Build with `cargo build --release` and test with `cargo test`; both
