@@ -14,7 +14,17 @@ pub const FORMAT_VERSION: u32 = 3;
 pub struct ProjectId(pub String);
 
 const IDENTITY: &str = "identity";
+const NAME: &str = "name";
 const ID_PROBES: u64 = 64;
+pub const NAME_MAX: usize = 32;
+
+pub fn valid_name(text: &str) -> bool {
+    (1..=NAME_MAX).contains(&text.len())
+        && !text.starts_with('-')
+        && text
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'+' | b'-'))
+}
 
 impl ProjectId {
     fn probe(key: &[u8], seed: u64) -> ProjectId {
@@ -326,6 +336,23 @@ impl Project {
             Ok(()) => Ok(true),
             Err(_) if self.dir.exists() => Ok(self.holder()?.is_some_and(|h| h == key)),
             Err(e) => Err(e),
+        }
+    }
+
+    pub fn name(&self) -> Option<String> {
+        let text = fs::read_to_string(self.dir.join(NAME)).ok()?;
+        let text = text.trim();
+        valid_name(text).then(|| text.to_string())
+    }
+
+    pub fn set_name(&self, name: Option<&str>) -> io::Result<()> {
+        let path = self.dir.join(NAME);
+        match name {
+            Some(n) => write_atomic(&path, format!("{n}\n").as_bytes()),
+            None => match fs::remove_file(&path) {
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+                other => other,
+            },
         }
     }
 

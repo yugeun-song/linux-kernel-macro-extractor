@@ -10,10 +10,12 @@ use crate::error::{Error, IoContext, Result, exit};
 use crate::projects::{State, Status, match_projects, status_of};
 use crate::render::style::{self, paint};
 use crate::render::{Output, human, table};
-use crate::store::{Manifest, Memo, Project, ProjectId, Store, abbrev, now_secs};
+use crate::store::{
+    Manifest, Memo, NAME_MAX, Project, ProjectId, Store, abbrev, now_secs, valid_name,
+};
 use crate::workspace::{OpenOptions, Workspace};
 
-const HEADLINE: [usize; 4] = [0, 1, 4, 5];
+const HEADLINE: [usize; 5] = [0, 1, 2, 6, 7];
 
 fn state_style(state: State) -> Style {
     match state {
@@ -36,6 +38,7 @@ fn content_of(m: &Manifest) -> String {
 #[derive(Serialize)]
 struct Entry<'a> {
     id: &'a str,
+    name: Option<String>,
     #[serde(flatten)]
     manifest: Option<&'a Manifest>,
     size_bytes: u64,
@@ -97,6 +100,7 @@ fn print_json(
 ) -> Result<()> {
     let entry = Entry {
         id: &project.id().0,
+        name: project.name(),
         manifest,
         size_bytes: size,
         memoized: memoized(project),
@@ -127,6 +131,7 @@ pub fn ls(g: &Global) -> Result<i32> {
                 .id()
                 .label(rows.iter().map(|o| o.project.id()))
                 .to_string();
+            let name = r.project.name().unwrap_or_else(|| "-".into());
             match &r.manifest {
                 Some(m) => {
                     let mut tree = human::tilde(&m.srctree);
@@ -135,8 +140,10 @@ pub fn ls(g: &Global) -> Result<i32> {
                     }
                     vec![
                         id,
+                        name,
                         m.kernel.release(),
                         abbrev(&m.head.commit).to_string(),
+                        abbrev(&m.config.hash).to_string(),
                         content_of(m),
                         m.config.arch.clone(),
                         state,
@@ -147,6 +154,8 @@ pub fn ls(g: &Global) -> Result<i32> {
                 }
                 None => vec![
                     id,
+                    name,
+                    "-".into(),
                     "-".into(),
                     "-".into(),
                     "-".into(),
@@ -160,7 +169,8 @@ pub fn ls(g: &Global) -> Result<i32> {
         })
         .collect();
     let header = [
-        "ID", "KERNEL", "COMMIT", "CONTENT", "ARCH", "STATE", "INDEXED", "SIZE", "TREE",
+        "ID", "NAME", "KERNEL", "COMMIT", "CONFIG", "CONTENT", "ARCH", "STATE", "INDEXED", "SIZE",
+        "TREE",
     ];
     let wide = table::wide(&header, &body);
     let fits =
@@ -294,6 +304,9 @@ pub fn inspect(targets: &[String], g: &Global) -> Result<i32> {
 pub fn describe_block(project: &Project, m: &Manifest) -> String {
     let mut s = String::new();
     s.push_str(&format!("{}  {}\n", m.id.0, m.srctree.display()));
+    if let Some(name) = project.name() {
+        s.push_str(&format!("  name      {name}\n"));
+    }
     if m.objtree != m.srctree {
         s.push_str(&format!("  build     {} (O=)\n", m.objtree.display()));
     }
@@ -360,6 +373,46 @@ pub fn describe_block(project: &Project, m: &Manifest) -> String {
     ));
     s.push_str(&format!("  store     {}\n", project.dir().display()));
     s
+}
+
+pub fn name(target: &str, name: Option<&str>, clear: bool) -> Result<i32> {
+    let store = Store::open().at("kmx data directory")?;
+    let projects = store.projects().at(store.root())?;
+    let chosen = resolve_targets(&projects, &[target.to_string()], "name")?;
+    let [project] = chosen.as_slice() else {
+        return Err(Error::Usage(format!(
+            "name {target}: this matches {} indexes; name one by its ID",
+            chosen.len()
+        )));
+    };
+    if !clear && name.is_none() {
+        return match project.name() {
+            Some(n) => {
+                crate::render::print(&format!("{n}\n"));
+                Ok(exit::OK)
+            }
+            None => Ok(exit::NOT_FOUND),
+        };
+    }
+    if let Some(n) = name {
+        if !valid_name(n) {
+            return Err(Error::Usage(format!(
+                "name {n}: use 1 to {NAME_MAX} letters, digits, '.', '_', '+' or '-', not starting with '-'"
+            )));
+        }
+        if let Some(other) = projects
+            .iter()
+            .find(|p| p.id() != project.id() && p.name().as_deref() == Some(n))
+        {
+            return Err(Error::Usage(format!(
+                "name {n}: index {} already has this name",
+                other.id().label(projects.iter().map(Project::id))
+            )));
+        }
+    }
+    let _guard = project.lock().at(project.dir())?;
+    project.set_name(name).at(project.dir())?;
+    Ok(exit::OK)
 }
 
 pub fn index(tree: &Path, opts: OpenOptions, ctx: &Ctx) -> Result<i32> {

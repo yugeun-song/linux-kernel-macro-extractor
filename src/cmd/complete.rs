@@ -366,6 +366,8 @@ fn candidates(before: &[String], current: &str) -> Vec<String> {
     }
     match line.command.as_deref() {
         Some("rm") | Some("inspect") => return projects(current),
+        Some("name") if line.args_after_command == 0 => return projects(current),
+        Some("name") => return Vec::new(),
         Some("ls") | Some("prune") => return Vec::new(),
         _ => {}
     }

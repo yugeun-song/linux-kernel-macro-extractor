@@ -22,6 +22,7 @@ fn command_label(command: &Command) -> &'static str {
         Command::Rm { .. } => "rm",
         Command::Prune => "prune",
         Command::Inspect { .. } => "inspect",
+        Command::Name { .. } => "name",
     }
 }
 
@@ -45,7 +46,8 @@ pub fn applicable(command: &Command, g: &Global) -> Result<()> {
         | Command::Ls
         | Command::Rm { .. }
         | Command::Prune
-        | Command::Inspect { .. } => &[],
+        | Command::Inspect { .. }
+        | Command::Name { .. } => &[],
     };
     if let Some((flag, _)) = given
         .iter()

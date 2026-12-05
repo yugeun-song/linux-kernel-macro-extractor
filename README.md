@@ -273,10 +273,11 @@ kmx rm 2c2efcc13985                           delete one index, by ID prefix or 
 | `dump [--format tsv\|json]` | Dump every macro active in a context. Needs `--in` or `--include`. |
 | `index` | Rebuild this tree's index from scratch and read the C types from the build's DWARF, so that no later query waits for them. |
 | `refresh` | The same, keeping the index when it can be updated: as any query would, incrementally, or with a full rebuild when the change is large or the architecture changed. Build scripts call it after a kernel build. |
-| `ls` | List every indexed tree: ID, kernel, commit, content hash, architecture, state, age, size and path. No `TREE`. |
+| `ls` | List every indexed tree: ID, name, kernel, commit, `.config` hash, content hash, architecture, state, age, size and path. No `TREE`. |
 | `rm ID\|TREE...` | Delete the index of these trees, named by an ID prefix (from `ls`) or a tree path. No `TREE`. |
 | `prune` | Delete the indexes whose tree or build directory is gone, that are no longer a kernel tree, or that are incomplete. No `TREE`. |
 | `inspect ID\|TREE...` | Show everything recorded about these indexes and their current state. No `TREE`. |
+| `name ID\|TREE [NAME] [--clear]` | Print, set or clear the name that `ls` and `inspect` show for an index. No `TREE`. |
 
 ### Options
 
@@ -582,9 +583,9 @@ kept next to the index and replaced when what they depend on changes.
 
 ```
 $ kmx ls
-ID            KERNEL    COMMIT        CONTENT       ARCH    STATE       INDEXED     SIZE      TREE
-fc789d5303c8  4.6.7     096998b11906  78cdbc68fe13  arm64   up to date  1 hour ago  31.9 MiB  ~/kernels/v4.6-arm64/kernel
-2c2efcc13985  6.12.112  7aba70ab2e8d  7144062f30c5  x86_64  HEAD moved  3 days ago  87.1 MiB  ~/kernels/v6.12-x86_64/kernel
+ID            NAME     KERNEL    COMMIT        CONFIG        CONTENT       ARCH    STATE       INDEXED     SIZE      TREE
+fc789d5303c8  -        4.6.7     096998b11906  5be1a07c9d22  78cdbc68fe13  arm64   up to date  1 hour ago  31.9 MiB  ~/kernels/v4.6-arm64/kernel
+2c2efcc13985  desktop  6.12.112  7aba70ab2e8d  e03f6a41b8c7  7144062f30c5  x86_64  HEAD moved  3 days ago  87.1 MiB  ~/kernels/v6.12-x86_64/kernel
 2 kernel trees, 119.0 MiB in ~/.local/share/kmx
 ```
 
@@ -592,14 +593,21 @@ When the table is wider than the terminal (or than `COLUMNS` when the output
 is not a terminal), `kmx ls` prints one tree per index instead:
 
 ```
-fc789d5303c8  4.6.7  arm64  up to date
+fc789d5303c8  -  4.6.7  arm64  up to date
 ├─ commit   096998b11906
+├─ config   5be1a07c9d22
 ├─ content  78cdbc68fe13
 ├─ indexed  1 hour ago
 ├─ size     31.9 MiB
 └─ tree     ~/kernels/v4.6-arm64/kernel
 ```
 
+`NAME` is the name `kmx name` gave the index, and `CONFIG` the hash of the
+indexed `.config` (`inspect` shows the same). Two trees of one kernel version
+and commit differ in `CONFIG` when their configurations differ, and a name
+says how. A name is up to 32 letters, digits, `.`, `_`, `+` or `-`, does not
+start with `-`, and belongs to one index at a time; it lives beside the index,
+so rebuilding the index keeps it, and `kmx name ID|TREE --clear` removes it.
 `CONTENT` is the git tree hash of the indexed HEAD, with `+` when the index
 also covers uncommitted edits. `STATE` is `up to date`; `edited`, `HEAD moved`
 or `config changed`, which the next analysis updates; `old format`, rebuilt on

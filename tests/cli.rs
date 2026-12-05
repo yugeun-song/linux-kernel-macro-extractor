@@ -443,9 +443,12 @@ fn completes_names_options_and_values() {
             .collect()
     };
     let first = complete(&["kmx", ""]);
-    assert_eq!(first[..5], [":dirs", "ls", "rm", "prune", "inspect"]);
+    assert_eq!(
+        first[..6],
+        [":dirs", "ls", "rm", "prune", "inspect", "name"]
+    );
     assert!(
-        first.len() == 6 && first[5].len() == 12 && first[5].bytes().all(|b| b.is_ascii_hexdigit()),
+        first.len() == 7 && first[6].len() == 12 && first[6].bytes().all(|b| b.is_ascii_hexdigit()),
         "{first:?}"
     );
     assert_eq!(complete(&["kmx", "in"]), [":dirs", "inspect"]);
@@ -685,7 +688,8 @@ fn manages_indexes_without_touching_the_tree() {
     assert_eq!(
         header,
         [
-            "ID", "KERNEL", "COMMIT", "CONTENT", "ARCH", "STATE", "INDEXED", "SIZE", "TREE"
+            "ID", "NAME", "KERNEL", "COMMIT", "CONFIG", "CONTENT", "ARCH", "STATE", "INDEXED",
+            "SIZE", "TREE"
         ]
     );
     let row = lines.next().unwrap();
@@ -711,21 +715,48 @@ fn manages_indexes_without_touching_the_tree() {
         .unwrap();
     let narrow = String::from_utf8_lossy(&narrow.stdout).into_owned();
     assert!(
-        narrow.starts_with(&format!("{id}  6.12.0  x86_64  up to date\n")),
+        narrow.starts_with(&format!("{id}  -  6.12.0  x86_64  up to date\n")),
         "{narrow}"
     );
     assert!(
-        narrow.contains("├─ commit   ") && narrow.contains("└─ tree     "),
+        narrow.contains("├─ commit   ")
+            && narrow.contains("├─ config   ")
+            && narrow.contains("└─ tree     "),
         "{narrow}"
     );
+    let unnamed = manage(&["name", &id]);
+    assert_eq!(code(&unnamed), 1);
+    assert!(unnamed.stdout.is_empty());
+    assert_eq!(code(&manage(&["name", &id, "bad name"])), 2);
+    assert_eq!(code(&manage(&["name", &id, &"x".repeat(33)])), 2);
+    assert!(manage(&["name", &id[..6], "va52"]).status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&manage(&["name", &id]).stdout),
+        "va52\n"
+    );
+    let named = String::from_utf8_lossy(&manage(&["ls"]).stdout).into_owned();
+    let row = named.lines().nth(1).unwrap();
+    assert_eq!(row.split_whitespace().nth(1), Some("va52"), "{named}");
     let json: serde_json::Value =
         serde_json::from_slice(&manage(&["ls", "--json"]).stdout).unwrap();
     assert_eq!(json["srctree"], canonical.as_str());
     assert_eq!(json["state"], "up_to_date");
+    assert_eq!(json["name"], "va52");
     let inspect = String::from_utf8_lossy(&manage(&["inspect", &id[..6]]).stdout).into_owned();
     assert!(inspect.contains(&canonical), "{inspect}");
     assert!(inspect.contains("content   "), "{inspect}");
     assert!(inspect.contains("state     up to date"), "{inspect}");
+    assert!(inspect.contains("  name      va52\n"), "{inspect}");
+    let Some(g) = Fixture::new() else { return };
+    let other = g.tree.to_str().unwrap();
+    assert!(manage(&[other, "FOO_MODE", "--brief"]).status.success());
+    let taken = manage(&["name", other, "va52"]);
+    assert_eq!(code(&taken), 2);
+    let why = String::from_utf8_lossy(&taken.stderr);
+    assert!(why.contains("already has this name"), "{why}");
+    assert!(manage(&["rm", other]).status.success());
+    assert!(manage(&["name", &id, "--clear"]).status.success());
+    assert_eq!(code(&manage(&["name", &id])), 1);
     assert_eq!(f.tracked_state(), before);
     let missing = manage(&["rm", "ffffffffffff"]);
     assert_eq!(code(&missing), 2);

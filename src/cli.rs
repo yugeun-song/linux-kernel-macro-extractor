@@ -262,13 +262,31 @@ pub enum Command {
         #[arg(required = true, value_name = "ID|TREE")]
         targets: Vec<String>,
     },
+    #[command(
+        about = "Print, set or clear the name kmx ls shows for an index, to tell trees of one kernel version apart (no TREE needed)"
+    )]
+    Name {
+        #[arg(value_name = "ID|TREE")]
+        target: String,
+        #[arg(
+            value_name = "NAME",
+            help = "Up to 32 letters, digits, '.', '_', '+' or '-', not starting with '-'"
+        )]
+        name: Option<String>,
+        #[arg(long, conflicts_with = "name", help = "Remove the name")]
+        clear: bool,
+    },
 }
 
 impl Command {
     pub fn needs_tree(&self) -> bool {
         !matches!(
             self,
-            Command::Ls | Command::Rm { .. } | Command::Prune | Command::Inspect { .. }
+            Command::Ls
+                | Command::Rm { .. }
+                | Command::Prune
+                | Command::Inspect { .. }
+                | Command::Name { .. }
         )
     }
 }
@@ -314,7 +332,7 @@ pub enum DumpFormat {
     Json,
 }
 
-pub const MANAGEMENT: &[&str] = &["ls", "rm", "prune", "inspect"];
+pub const MANAGEMENT: &[&str] = &["ls", "rm", "prune", "inspect", "name"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shown {

@@ -114,6 +114,11 @@ pub fn run(cli: Cli) -> Result<i32> {
         Command::Rm { targets } => manage::rm(targets),
         Command::Prune => manage::prune(&ctx),
         Command::Inspect { targets } => manage::inspect(targets, g),
+        Command::Name {
+            target,
+            name,
+            clear,
+        } => manage::name(target, name.as_deref(), *clear),
         Command::Index => {
             let (tree, mut opts) = target()?;
             opts.rebuild = true;
